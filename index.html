@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="ja" data-diag="0">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>事務所の現在地診断 ― TKCでできること</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   事務所の現在地診断（未入会の先生向け）v1（2026-12-16）
+   元ツール：不死身の高付加価値経営への道_入口HTML_v27（2026-11-19 3版）
+   ・見た目（色・左ナビ・カード・レーダー）は元ツールv27のスタンダードデザインを踏襲
+   ・入力・診断ロジックは未入会の先生向けに作り直し（TKCおすすめ度のスコアリング）
+   ・仮決めの値はすべてスクリプト内の KARI にまとめてある
+   単一HTML完結（外部依存：Google Fonts Noto Sans JP のみ）
+   ============================================================ */
+:root{
+  --tkc-blue:#005EB8;--tkc-blue-dark:#003D7A;--key-rgb:0,94,184;--key-light:#0A6AC7;--grad-mid:#004C98;
+  --tint:#E8F0F9;--gold:#D6A94A;
+  --bg:#FFFFFF;--bg-soft:#F7F8FA;--bg-soft2:#EEF0F3;
+  --line:#E3E6EA;--line-strong:#CDD2D9;
+  --ink:#1F2937;--ink-2:#4B5563;--ink-3:#6B7280;
+  --radius:14px;--radius-s:9px;
+  --shadow-s:0 1px 2px rgba(17,24,39,.05);--shadow-m:0 4px 14px rgba(17,24,39,.08);
+  --grad-blue:linear-gradient(135deg,var(--tkc-blue-dark) 0%,var(--grad-mid) 55%,var(--tkc-blue) 100%);
+  --side:260px;--maxw:1120px;
+}
+*{box-sizing:border-box}
+html{font-size:16px;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);padding-left:var(--side);
+  font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;font-size:1rem;line-height:1.85;
+  -webkit-font-smoothing:antialiased;letter-spacing:.012em}
+h1,h2,h3,h4{line-height:1.45;margin:0;font-weight:700}
+p{margin:0 0 .9em}p:last-child{margin-bottom:0}
+a{color:var(--tkc-blue)}
+button,input,select,textarea{font-family:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--tkc-blue);outline-offset:3px;border-radius:4px}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 clamp(16px,3.5vw,32px)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- 左サイドナビ ---------- */
+.side{position:fixed;left:0;top:0;bottom:0;width:var(--side);z-index:80;overflow-y:auto;
+  background:#F2F3F5;color:#2F3640;border-right:1px solid #DCDFE4;padding:22px 14px 24px;display:flex;flex-direction:column;gap:22px}
+.side-brand{display:flex;flex-direction:column;gap:3px;padding:0 8px}
+.sb-org{font-size:.8rem;font-weight:900;letter-spacing:.08em;color:#6B7280}
+.sb-title{font-size:1rem;font-weight:900;line-height:1.45;margin-top:4px;color:#1F2937}
+.side-nav ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.side-nav a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:10px;text-decoration:none;color:#4B5563}
+.side-nav a:hover{background:#E5E7EB;color:#1F2937}
+.side-nav .no{flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+  font-size:.9rem;font-weight:900;border:1.5px solid #9CA3AF;color:#4B5563;background:#fff}
+.side-nav .tx{display:flex;flex-direction:column;line-height:1.35;min-width:0}
+.side-nav .st{font-size:.76rem;font-weight:900;letter-spacing:.12em;color:#9CA3AF}
+.side-nav .nm{font-size:.88rem;font-weight:700}
+.side-nav a.done .no{background:#D1D5DB;border-color:#D1D5DB;color:var(--tkc-blue-dark)}
+.side-nav a.act{background:#4B5563;color:#fff}
+.side-nav a.act .no{background:#fff;border-color:#fff;color:#374151}
+.side-nav a.act .st{color:#E5E7EB}
+.side-save{margin-top:auto;padding:14px 8px 0;border-top:1px solid #DCDFE4;display:flex;flex-direction:column;gap:8px}
+.side-save button{font-size:.86rem;font-weight:700;color:var(--tkc-blue-dark);background:#fff;border:1px solid var(--line-strong);border-radius:8px;padding:9px 10px;text-align:left}
+.side-save button:hover{border-color:var(--tkc-blue);background:var(--tint)}
+.side-save .ss-note{font-size:.76rem;color:var(--ink-3);line-height:1.6;margin:2px 0 0}
+@media(max-width:960px){
+  body{padding-left:0}
+  .side{position:sticky;top:0;bottom:auto;width:100%;flex-direction:row;align-items:center;gap:12px;padding:8px 12px;overflow:visible;border-right:0;border-bottom:1px solid #DCDFE4}
+  .side-brand,.side-save{display:none}
+  .side-nav{flex:1;min-width:0}
+  .side-nav ol{flex-direction:row;overflow-x:auto;scrollbar-width:none;gap:4px}
+  .side-nav ol::-webkit-scrollbar{display:none}
+  .side-nav a{padding:6px 10px;gap:8px;white-space:nowrap}
+  .side-nav .no{width:22px;height:22px;font-size:.72rem}
+  .side-nav .st{display:none}
+  .side-nav .nm{font-size:.8rem}
+}
+
+/* ---------- hero ---------- */
+.hero{position:relative;overflow:hidden;background:var(--grad-blue);color:#fff}
+.hero .wrap{position:relative;z-index:2;padding-top:48px;padding-bottom:44px}
+.hero-top{font-size:.84rem;font-weight:700;letter-spacing:.08em;color:rgba(255,255,255,.78);margin:0 0 18px}
+.rule{width:74px;height:3px;background:var(--gold);border-radius:2px;margin:0 0 20px}
+.hero h1{font-size:clamp(1.9rem,3.4vw,2.8rem);font-weight:900;line-height:1.3;margin-bottom:16px}
+.hero .lead{font-size:.98rem;color:rgba(255,255,255,.88);max-width:64em;line-height:1.9}
+.hero .lead strong{color:#fff}
+.hero-cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid transparent;border-radius:999px;
+  padding:13px 28px;font-size:.94rem;font-weight:700;text-decoration:none;letter-spacing:.03em}
+.btn-primary{background:linear-gradient(180deg,var(--key-light) 0%,var(--tkc-blue) 100%);color:#fff}
+.btn-primary:hover{background:linear-gradient(180deg,var(--tkc-blue) 0%,var(--tkc-blue-dark) 100%)}
+.hero .btn-primary{box-shadow:0 0 0 1px rgba(255,255,255,.6),0 4px 14px rgba(0,0,0,.18)}
+.btn-outline{background:#fff;color:var(--tkc-blue-dark);border-color:var(--line-strong)}
+.btn-outline:hover{background:var(--bg-soft);border-color:var(--tkc-blue)}
+.btn-sm{padding:9px 18px;font-size:.88rem}
+
+/* ---------- section ---------- */
+section.step{padding:52px 0 56px;border-top:1px solid var(--line)}
+section.step.alt{background:var(--bg-soft)}
+.step-head{margin-bottom:24px}
+.step-no{display:inline-flex;align-items:center;gap:10px;font-size:.82rem;font-weight:900;letter-spacing:.16em;color:var(--tkc-blue);
+  background:#fff;border:1px solid var(--line-strong);border-radius:999px;padding:5px 15px;margin-bottom:14px}
+.step-no .dot{width:7px;height:7px;border-radius:50%;background:var(--tkc-blue)}
+.step-head h2{font-size:clamp(1.32rem,2.9vw,1.86rem);font-weight:900;color:var(--ink)}
+.step-head .desc{margin-top:12px;color:var(--ink-2);font-size:.96rem}
+.note{font-size:.9rem;color:var(--ink-2);background:var(--bg-soft2);border-left:3px solid var(--tkc-blue);
+  border-radius:0 var(--radius-s) var(--radius-s) 0;padding:12px 16px;line-height:1.8}
+.note.gold{border-left-color:var(--gold);background:#FCF8EF}
+
+/* ---------- はじめに ---------- */
+.mot-grid{display:grid;grid-template-columns:1fr;gap:0}
+.mot{border-left:3px solid var(--tkc-blue);padding:4px 0 22px 22px}
+.mot .mk{font-size:.82rem;font-weight:900;letter-spacing:.14em;color:var(--tkc-blue);margin-bottom:2px}
+.mot h3{font-size:1.06rem;margin-bottom:6px}
+.mot p{font-size:.94rem;color:var(--ink-2);line-height:1.95}
+.mot p b{color:var(--tkc-blue-dark)}
+
+/* ---------- STEP1 入力 ---------- */
+.subhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:34px 0 14px;padding-bottom:9px;border-bottom:2px solid var(--line)}
+.subhead:first-child{margin-top:0}
+.subhead h3{font-size:1.08rem;color:var(--ink)}
+.subhead .cnt{font-size:.88rem;font-weight:700;color:var(--tkc-blue)}
+.subhead .hint{font-size:.88rem;color:var(--ink-3);margin-left:auto}
+.fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:940px){.fgrid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.fgrid{grid-template-columns:1fr}}
+.fld{background:#fff;border:1px solid var(--line);border-radius:var(--radius-s);padding:16px 17px 15px;display:flex;flex-direction:column}
+.fld:focus-within{border-color:var(--tkc-blue);box-shadow:0 0 0 3px rgba(var(--key-rgb),.12)}
+.fld.wide{grid-column:span 2}
+.fld.full{grid-column:1/-1}
+@media(max-width:600px){.fld.wide{grid-column:auto}}
+.fld .qid{font-size:.8rem;font-weight:900;letter-spacing:.1em;color:var(--tkc-blue)}
+.fld label.t,.fld .t{display:block;font-size:.94rem;font-weight:700;color:var(--ink);margin:2px 0 4px;line-height:1.6;margin-bottom:auto}
+.fld .unit{font-size:.84rem;color:var(--ink-3);font-weight:500}
+.fld input[type=number],.fld input[type=text],.fld select,.fld textarea{width:100%;margin-top:8px;padding:11px 13px;border:1px solid var(--line-strong);
+  border-radius:8px;font-size:1rem;font-weight:700;color:var(--tkc-blue-dark);background:#fff}
+.fld textarea{font-weight:500;min-height:92px;resize:vertical;line-height:1.7}
+.fld input:focus,.fld select:focus,.fld textarea:focus{outline:none;border-color:var(--tkc-blue)}
+.fld .sl{width:100%;margin-top:10px;-webkit-appearance:none;appearance:none;height:6px;border-radius:999px;cursor:pointer;
+  background:linear-gradient(90deg,var(--tkc-blue) 0 var(--p,0%),var(--bg-soft2) var(--p,0%) 100%)}
+.fld .sl::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--tkc-blue)}
+.fld .sl::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--tkc-blue)}
+.chk{margin-top:8px;font-size:.86rem;line-height:1.6;color:#7A5A12;background:#FCF8EF;border:1px solid #EBD9AE;border-radius:6px;padding:6px 10px}
+.chk:empty{display:none}
+.cbx{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.cbx label{display:inline-flex;align-items:center;gap:6px;font-size:.9rem;font-weight:700;color:var(--ink-2);background:#fff;border:1px solid var(--line-strong);border-radius:999px;padding:6px 14px;cursor:pointer}
+.cbx input{accent-color:var(--tkc-blue);width:16px;height:16px}
+.cbx label:has(input:checked){background:var(--tint);border-color:var(--tkc-blue);color:var(--tkc-blue-dark)}
+.qlist{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+@media(max-width:860px){.qlist{grid-template-columns:1fr}}
+.qcard{background:#fff;border:1px solid var(--line);border-radius:var(--radius-s);padding:17px 18px 15px;display:flex;flex-direction:column}
+.qcard .qid{font-size:.8rem;font-weight:900;letter-spacing:.1em;color:var(--tkc-blue)}
+.qcard .qt{font-size:.94rem;font-weight:700;line-height:1.68;margin:2px 0 auto;padding-bottom:12px}
+.seg{display:flex;gap:6px}
+.seg .op{flex:1}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label{display:block;text-align:center;padding:9px 0;border:1px solid var(--line-strong);border-radius:8px;font-size:.88rem;font-weight:700;color:var(--ink-2);background:#fff;cursor:pointer}
+.seg label:hover{background:var(--bg-soft2);border-color:var(--tkc-blue)}
+.seg input:checked+label{background:var(--tkc-blue);border-color:var(--tkc-blue);color:#fff}
+.seg input:focus-visible+label{outline:3px solid var(--tkc-blue);outline-offset:2px}
+.segfoot{display:flex;justify-content:space-between;margin-top:8px;font-size:.84rem;color:var(--ink-3)}
+.segfoot .cur{font-weight:900;color:var(--tkc-blue-dark);font-size:.88rem}
+/* やりたいこと */
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.wc{display:flex;align-items:stretch;background:#fff;border:1px solid var(--line-strong);border-radius:var(--radius-s);overflow:hidden}
+.wc.on{border-color:var(--tkc-blue);background:var(--tint)}
+.wc .wm{flex:1;display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;padding:11px 12px;font-size:.94rem;line-height:1.55;color:var(--ink)}
+.wc .wm::before{content:"";flex:none;width:18px;height:18px;border:1.5px solid var(--line-strong);border-radius:4px;background:#fff}
+.wc.on .wm{color:var(--tkc-blue-dark);font-weight:700}
+.wc.on .wm::before{border-color:var(--tkc-blue);background:var(--tkc-blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.3l3 3 6-6.6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") center/13px no-repeat}
+.wc .ws{flex:none;width:72px;border:0;border-left:1px solid var(--line);background:#fff;font-size:.78rem;font-weight:900;color:var(--ink-3);line-height:1.3;padding:4px}
+.wc .ws[disabled]{opacity:.35;cursor:not-allowed}
+.wc .ws[aria-pressed="true"]{background:#FFF6D6;color:#6B4E0E;border-left-color:#E8D28E}
+.wc .ws .s{display:block;font-size:1.05rem}
+.actionbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:32px;padding-top:26px;border-top:1px solid var(--line)}
+.actionbar .spacer{flex:1}
+.savemsg{font-size:.86rem;color:var(--tkc-blue-dark);font-weight:700}
+
+/* ---------- STEP2 結果 ---------- */
+.predg{margin:0 0 18px}
+html:not([data-diag="0"]) .predg{display:none}
+html[data-diag="0"] .resultbody{display:none}
+.result{background:var(--grad-blue);color:#fff;border-radius:20px;padding:clamp(24px,3.6vw,40px);position:relative;overflow:hidden}
+.result .rk{font-size:.8rem;font-weight:900;letter-spacing:.2em;color:rgba(255,255,255,.75);margin-bottom:8px}
+.rtop{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center}
+@media(max-width:760px){.rtop{grid-template-columns:1fr;gap:16px}}
+.scorebig{display:flex;align-items:flex-end;gap:10px}
+.scorebig .v{font-size:clamp(3.4rem,7vw,4.8rem);font-weight:900;line-height:1}
+.scorebig .of{font-size:1rem;font-weight:700;color:rgba(255,255,255,.75);padding-bottom:.5em}
+.stars{font-size:1.5rem;letter-spacing:.12em;color:var(--gold);margin-top:6px}
+.stars .off{color:rgba(255,255,255,.3)}
+.rlv{display:inline-block;background:#fff;color:var(--tkc-blue-dark);font-weight:900;font-size:1rem;border-radius:999px;padding:4px 16px;margin-bottom:10px}
+.rhead{font-size:clamp(1.05rem,2.3vw,1.3rem);font-weight:900;line-height:1.6}
+.rsubt{font-size:.92rem;color:rgba(255,255,255,.85);margin-top:8px}
+.scorebar{height:10px;background:rgba(255,255,255,.2);border-radius:999px;overflow:hidden;margin-top:22px}
+.scorebar i{display:block;height:100%;background:var(--gold);border-radius:999px;width:0}
+.scale{position:relative;height:1.4em;font-size:.78rem;color:rgba(255,255,255,.7);margin-top:6px}
+.scale span{position:absolute;top:0;transform:translateX(-50%)}
+.scale span:first-child{transform:none}.scale span:last-child{transform:translateX(-100%)}
+
+.refwrap{display:grid;grid-template-columns:1fr;gap:20px;margin-top:22px}
+.ref{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:24px 25px;box-shadow:var(--shadow-s)}
+.reftag{display:inline-block;font-size:.8rem;font-weight:900;letter-spacing:.12em;color:var(--ink-3);background:var(--bg-soft2);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-bottom:10px}
+.ref h3{font-size:1.08rem;color:var(--ink);margin-bottom:4px}
+.ref .rsub{font-size:.9rem;color:var(--ink-3);margin-bottom:18px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+@media(max-width:900px){.split{grid-template-columns:1fr;gap:12px}}
+.bd{width:100%;border-collapse:collapse;font-size:.9rem}
+.bd th,.bd td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+.bd th:first-child,.bd td:first-child{text-align:left}
+.bd thead th{font-size:.84rem;color:var(--ink-3);font-weight:700;border-bottom:2px solid var(--line-strong)}
+.bd td.num{font-weight:700;color:var(--ink);white-space:nowrap}
+.bd td.ref2{color:var(--ink-3);white-space:nowrap}
+.bd .w{font-size:.8rem;color:var(--ink-3);font-weight:500}
+.mbar{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.mbar span.b{width:70px;height:8px;background:var(--bg-soft2);border-radius:4px;overflow:hidden;display:inline-block}
+.mbar span.b i{display:block;height:100%;background:var(--tkc-blue);border-radius:4px}
+.bd tr.top td:first-child{color:var(--tkc-blue-dark);font-weight:900}
+/* レーダー */
+.radarfig{position:relative}
+.radar{width:100%;height:auto;display:block}
+.rad-grid{fill:none;stroke:var(--line);stroke-width:1}
+.rad-grid50{fill:none;stroke:var(--ink-3);stroke-width:1.2;stroke-dasharray:6 4}
+.rad-axis{stroke:var(--line-strong);stroke-width:1}
+.rad-own{fill:rgba(var(--key-rgb),.18);stroke:var(--tkc-blue);stroke-width:2.4;stroke-linejoin:round}
+.rad-dot{fill:#fff;stroke:var(--tkc-blue);stroke-width:2}
+.radlbl{position:absolute;line-height:1.45;pointer-events:none}
+.radlbl .rn{display:block;font-size:.88rem;font-weight:700;color:var(--ink-2)}
+.radlbl .rp{display:block;font-size:.88rem;font-weight:900;color:var(--tkc-blue)}
+@media(max-width:560px){.radlbl .rn,.radlbl .rp{font-size:.74rem}}
+.radcap{margin-top:10px;font-size:.84rem;color:var(--ink-3);line-height:1.7}
+/* 理由カード */
+.why3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:900px){.why3{grid-template-columns:1fr}}
+.wcard{border:2px solid var(--tkc-blue);border-radius:var(--radius-s);padding:16px 18px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.wcard .wn{font-size:.8rem;font-weight:900;letter-spacing:.1em;color:var(--tkc-blue)}
+.wcard .wt{font-size:1.06rem;font-weight:900;color:var(--ink);line-height:1.5}
+.wcard .wf{font-size:.92rem;color:var(--ink-2);line-height:1.8}
+.wcard .wk{font-size:.8rem;font-weight:900;color:var(--tkc-blue-dark);margin-top:4px}
+.wcard ul{margin:0;padding-left:1.2em;font-size:.9rem;color:var(--ink-2);line-height:1.75}
+.wcard .wsc{margin-top:auto;font-size:.84rem;font-weight:700;color:var(--ink-3)}
+.freebox{margin-top:16px;background:var(--bg-soft);border:1px solid var(--line);border-radius:var(--radius-s);padding:12px 16px;font-size:.94rem;white-space:pre-wrap}
+.freebox .k{font-size:.8rem;font-weight:900;color:var(--ink-3);margin-bottom:2px;white-space:normal}
+.trial{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:760px){.trial{grid-template-columns:1fr}}
+.trial>div{background:var(--bg-soft2);border-radius:var(--radius-s);padding:12px 16px}
+.trial .k{font-size:.84rem;font-weight:700;color:var(--ink-3)}
+.trial .v{font-size:1.4rem;font-weight:900;color:var(--tkc-blue-dark);line-height:1.35}
+.trial .v small{font-size:.82rem;font-weight:700;color:var(--ink-3);margin-left:2px}
+.trial .s{font-size:.82rem;color:var(--ink-3)}
+
+/* ---------- STEP3 マンダラ ---------- */
+.recline{max-width:940px;margin:0 auto 14px}
+.recline .t{font-size:1.06rem;font-weight:900;color:var(--ink)}
+.recline .n{font-size:.95rem;color:var(--ink-2);font-weight:700;margin-left:12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:.86rem;color:var(--ink-2);margin-top:4px}
+.legend .lsw{display:inline-block;width:16px;height:11px;border-radius:2px;vertical-align:-1px;margin-right:6px;border:2px solid var(--tkc-blue);background:#fff}
+.legend .lsw.w{border:2px dashed var(--gold)}
+.mandala{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:940px;margin:0 auto}
+@media(max-width:760px){.mandala{grid-template-columns:1fr;max-width:520px}}
+.cell{position:relative;background:#fff;border:1px solid var(--line);border-radius:var(--radius-s);padding:20px 16px;min-height:140px;text-align:center;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;font-size:inherit;color:inherit}
+.cell .ti{font-size:.84rem;font-weight:900;letter-spacing:.1em;color:var(--ink-3)}
+.cell .tt{font-size:1.02rem;font-weight:700;color:var(--ink);line-height:1.58}
+.cell .more{font-size:.86rem;color:var(--tkc-blue);font-weight:700}
+.cell .kl{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;min-height:0}
+.cell .kl span{font-size:.8rem;font-weight:900;letter-spacing:.04em;border-radius:999px;padding:0 10px;line-height:1.7}
+.cell .kl .r{background:var(--tkc-blue);color:#fff}
+.cell .kl .w{background:#FFF6D6;color:#6B4E0E;border:1px solid #E8D28E}
+.cell:hover{border-color:var(--tkc-blue);box-shadow:var(--shadow-m)}
+.cell.k-rec{border:2px solid var(--tkc-blue)}
+.cell.k-wish:not(.k-rec){border:2px dashed var(--gold)}
+.cell.core{background:var(--grad-blue);border-color:var(--tkc-blue-dark);color:#fff;cursor:default}
+.cell.core .ti{color:var(--gold);letter-spacing:.18em}
+.cell.core .tt{color:#fff;font-size:1.14rem;font-weight:900;white-space:pre-line;line-height:1.5}
+.cell.core:hover{box-shadow:none}
+
+/* ---------- STEP4 次の一歩 ---------- */
+.nextgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:900px){.nextgrid{grid-template-columns:1fr}}
+.ncard{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:22px 22px 20px;display:flex;flex-direction:column;gap:8px}
+.ncard.hl{border:2px solid var(--tkc-blue)}
+.ncard .nk{font-size:.8rem;font-weight:900;letter-spacing:.14em;color:var(--tkc-blue)}
+.ncard .nt{font-size:1.1rem;font-weight:900;color:var(--ink);line-height:1.55}
+.ncard .nd{font-size:.92rem;color:var(--ink-2);line-height:1.8}
+.ncard .nf{margin-top:auto;font-size:.84rem;color:var(--ink-3)}
+.ncard .badge{align-self:flex-start;font-size:.78rem;font-weight:900;background:var(--tkc-blue);color:#fff;border-radius:999px;padding:1px 10px}
+.contact{margin-top:18px}
+.memo{margin-top:26px;background:#fff;border:1px dashed var(--line-strong);border-radius:var(--radius);padding:20px 22px}
+.memo h4{font-size:1rem;margin-bottom:8px}
+.memo ol{margin:0;padding-left:1.4em;font-size:.94rem;color:var(--ink-2);line-height:1.85}
+.memo .mn{font-size:.84rem;color:var(--ink-3);margin-top:8px}
+.memotg{margin-top:22px}
+
+/* ---------- modal ---------- */
+.mask{position:fixed;inset:0;z-index:200;background:rgba(17,24,39,.62);display:flex;align-items:center;justify-content:center;padding:20px}
+.mask[hidden]{display:none}
+.modal{background:#fff;border-radius:18px;max-width:900px;width:100%;max-height:88vh;overflow:auto;padding:clamp(20px,3vw,32px);box-shadow:0 30px 80px rgba(0,0,0,.34)}
+.mhead{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+.mhead>div{flex:1;min-width:0}
+.mhead h3{font-size:1.16rem;color:var(--ink);line-height:1.5}
+.mhead .mk{font-size:.8rem;font-weight:900;letter-spacing:.14em;color:var(--tkc-blue);display:block;margin-bottom:5px}
+.mclose{flex:none;background:var(--bg-soft2);border:1px solid var(--line-strong);border-radius:50%;width:38px;height:38px;font-size:1.1rem;color:var(--ink-2);line-height:1}
+.mclose:hover{background:var(--tkc-blue);color:#fff;border-color:var(--tkc-blue)}
+.m9{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+@media(max-width:700px){.m9{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:460px){.m9{grid-template-columns:1fr}}
+.m9 .mc{background:var(--bg-soft);border:1px solid var(--line);border-radius:var(--radius-s);padding:15px 13px;min-height:96px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:.94rem;line-height:1.62;color:var(--ink)}
+.m9 .mc.mid{background:var(--grad-blue);color:#fff;font-weight:900;border-color:var(--tkc-blue-dark)}
+.mwhy{margin-top:16px;background:var(--bg-soft);border:1px solid var(--line);border-radius:var(--radius-s);padding:12px 16px;font-size:.94rem;color:var(--ink-2)}
+.mwhy b{color:var(--ink)}
+.mbar2{display:flex;justify-content:center;margin-top:16px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:32px;transform:translate(-50%,0);background:var(--tkc-blue-dark);color:#fff;padding:14px 26px;border-radius:999px;
+  font-size:.88rem;font-weight:700;box-shadow:0 14px 40px rgba(0,0,0,.3);z-index:300;max-width:min(90vw,40em);text-align:center;line-height:1.6;visibility:hidden}
+.toast.show{visibility:visible}
+footer.site{background:linear-gradient(160deg,var(--tkc-blue-dark) 0%,#00478F 100%);color:rgba(255,255,255,.75);padding:38px 0 44px;font-size:.86rem}
+footer.site .ft{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+footer.site .fl{font-weight:700;color:#fff}
+footer.site .fr{margin-left:auto;color:rgba(255,255,255,.6);font-size:.84rem}
+
+/* ---------- 印刷（診断結果と次の一歩のみ） ---------- */
+@media print{
+  body{padding-left:0}
+  .side,.hero,#step0,#step1,#step3,.mask,.toast,footer.site,.noprint{display:none !important}
+  section.step{padding:16px 0;border:0;background:#fff !important}
+  .result{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .ref,.wcard,.ncard{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<!-- ==================== 左サイド：STEPナビ ==================== -->
+<aside class="side" aria-label="STEPナビゲーション">
+  <div class="side-brand">
+    <span class="sb-org">税理士の先生のための</span>
+    <span class="sb-title">事務所の現在地診断<br>― TKCでできること</span>
+  </div>
+  <nav class="side-nav">
+    <ol>
+      <li><a href="#step0"><span class="no">○</span><span class="tx"><span class="st">はじめに</span><span class="nm">この診断について</span></span></a></li>
+      <li><a href="#step1"><span class="no">○</span><span class="tx"><span class="st">STEP 1</span><span class="nm">事務所の状況を入力</span></span></a></li>
+      <li><a href="#step2"><span class="no">○</span><span class="tx"><span class="st">STEP 2</span><span class="nm">診断結果（TKCおすすめ度）</span></span></a></li>
+      <li><a href="#step3"><span class="no">○</span><span class="tx"><span class="st">STEP 3</span><span class="nm">マンダラで全体を見る</span></span></a></li>
+      <li><a href="#step4"><span class="no">○</span><span class="tx"><span class="st">STEP 4</span><span class="nm">次の一歩</span></span></a></li>
+    </ol>
+  </nav>
+  <div class="side-save">
+    <button type="button" id="sideSave">入力したデータを保存</button>
+    <button type="button" id="sideLoad">保存したデータを読み込む</button>
+    <button type="button" id="sidePrint">診断結果を印刷する</button>
+    <p class="ss-note">保存されるのは入力値だけです。診断結果は読み込んだときに計算し直します。</p>
+  </div>
+</aside>
+
+<main class="main">
+<!-- ==================== HERO ==================== -->
+<div class="hero">
+  <div class="wrap">
+    <div class="hero-top">税理士の先生のための事務所診断</div>
+    <div class="rule"></div>
+    <h1>事務所の現在地を知り、<br>次の一歩を考える。</h1>
+    <p class="lead">
+      今お使いのシステム、記帳代行の件数、顧問報酬、そして<strong>先生がこれからやりたいこと</strong>を入力すると、
+      事務所の現在地を6つの視点で見える化し、<strong>TKCのシステムと仕組みがどれだけお役に立てそうか</strong>を
+      「TKCおすすめ度」として100点満点でお示しします。所要時間は10分ほどです。
+    </p>
+    <div class="hero-cta">
+      <a href="#step1" class="btn btn-primary">診断を始める<span class="ar">→</span></a>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== はじめに ==================== -->
+<section class="step" id="step0">
+  <div class="wrap">
+    <div class="step-head">
+      <span class="step-no"><span class="dot"></span>はじめに　この診断について</span>
+      <h2>点数は「事務所の優劣」ではありません。</h2>
+      <p class="desc">
+        TKCおすすめ度は、TKCのシステムと仕組みを取り入れたときに<b>変化が出やすい領域がどれだけあるか</b>を表したものです。
+        点数が低い場合は、すでに多くのことを実践されている、または今の進め方が合っているということです。
+      </p>
+    </div>
+    <div class="mot-grid">
+      <div class="mot">
+        <div class="mk">WHAT</div>
+        <h3>何がわかるか</h3>
+        <p>記帳代行の割合、関与先1件当たりの報酬、月次の関与、システムのつながり、組織と承継、先生がやりたいことの6つの視点から、<b>伸びしろが大きい領域</b>と、<b>その領域でTKCができること</b>がわかります。</p>
+      </div>
+      <div class="mot">
+        <div class="mk">HOW</div>
+        <h3>入力のしかた</h3>
+        <p><b>概算で構いません。</b>手元の感覚で入力いただければ十分です。入力内容はこの画面の中だけで処理され、サーバーへは送信されません。</p>
+      </div>
+      <div class="mot">
+        <div class="mk">NEXT</div>
+        <h3>診断のあとは</h3>
+        <p>結果をもとに、セミナーへのご参加や個別のご相談など、先生のご都合に合わせた次の一歩をお選びいただけます。無理におすすめすることはありません。</p>
+      </div>
+    </div>
+    <div style="margin-top:20px">
+      <a href="#step1" class="btn btn-primary">事務所の状況を入力する<span class="ar">→</span></a>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== STEP1 入力 ==================== -->
+<section class="step alt" id="step1">
+  <div class="wrap">
+    <div class="step-head">
+      <span class="step-no"><span class="dot"></span>STEP 1 / 4　事務所の状況を入力</span>
+      <h2>事務所の状況を入力してください。</h2>
+      <p class="desc">6つのまとまりに分かれています。<b>概算で構いません。</b>わからない項目は既定値のままで診断できます。</p>
+    </div>
+    <form id="form" novalidate>
+      <!-- A 事務所の概要 -->
+      <div class="subhead"><h3>A　事務所の概要</h3><span class="cnt">5項目</span></div>
+      <div class="fgrid">
+        <div class="fld"><span class="qid">A1</span><label class="t" for="b1">開業年数 <span class="unit">（年）</span></label><input type="number" id="b1" min="0" step="1" value="10"></div>
+        <div class="fld"><span class="qid">A2</span><label class="t" for="b2">従事員数 <span class="unit">（名）／所長・総務を含む。パートは0.5人換算</span></label><input type="number" id="b2" min="0" step="0.5" value="5"></div>
+        <div class="fld"><span class="qid">A3</span><label class="t" for="b3">関与先を担当している人数 <span class="unit">（名）／所長が担当を持つ場合は所長を含む</span></label><input type="number" id="b3" min="0" step="0.5" value="4"></div>
+        <div class="fld"><span class="qid">A4</span><label class="t" for="b4">事務所の年間総売上高 <span class="unit">（万円）</span></label><input type="number" id="b4" min="0" step="10" value="3500"></div>
+        <div class="fld"><span class="qid">A5</span><label class="t" for="b5">後継者の状況</label>
+          <select id="b5"><option>承継済み</option><option>育成中</option><option>候補あり</option><option>なし</option><option selected>未定</option></select></div>
+      </div>
+
+      <!-- B 関与先と業務 -->
+      <div class="subhead"><h3>B　関与先と業務</h3><span class="cnt">7項目</span><span class="hint">B2〜B6は、B1（月次関与先数）のうちの件数です</span></div>
+      <div class="fgrid">
+        <div class="fld"><span class="qid">B1</span><label class="t" for="c1">月次で関与している関与先数 <span class="unit">（件）／法人・個人の合計</span></label><input type="number" id="c1" min="0" step="1" value="70"></div>
+        <div class="fld"><span class="qid">B2</span><label class="t" for="c2">うち記帳代行の件数 <span class="unit">（件）／事務所で入力している関与先</span></label><input type="number" id="c2" min="0" step="1" value="45"></div>
+        <div class="fld"><span class="qid">B3</span><label class="t" for="c3">うち関与先が自社で入力している件数 <span class="unit">（件）／自計化している関与先</span></label><input type="number" id="c3" min="0" step="1" value="20"></div>
+        <div class="fld"><span class="qid">B4</span><label class="t" for="c4">うち毎月訪問・面談している件数 <span class="unit">（件）／オンライン面談を含む</span></label><input type="number" id="c4" min="0" step="1" value="20"></div>
+        <div class="fld"><span class="qid">B5</span><label class="t" for="c5">うち書面添付をしている件数 <span class="unit">（件）／直近の年度</span></label><input type="number" id="c5" min="0" step="1" value="5"></div>
+        <div class="fld"><span class="qid">B6</span><label class="t" for="c6">うち経営計画・予算づくりを支援している件数 <span class="unit">（件）</span></label><input type="number" id="c6" min="0" step="1" value="3"></div>
+        <div class="fld"><span class="qid">B7（任意）</span><label class="t" for="c7">記帳代行1件当たりの、月の入力作業時間 <span class="unit">（時間）／入力すると作業時間の試算を表示します</span></label><input type="number" id="c7" min="0" step="0.5" value="" placeholder="例：4"></div>
+      </div>
+
+      <!-- C 報酬 -->
+      <div class="subhead"><h3>C　顧問報酬</h3><span class="cnt">2項目</span><span class="hint">関与先全体のおおよその平均で構いません</span></div>
+      <div class="fgrid">
+        <div class="fld"><span class="qid">C1</span><label class="t" for="f1">平均顧問報酬（月次） <span class="unit">（円／月）</span></label><input type="number" id="f1" min="0" step="1000" value="25000"></div>
+        <div class="fld"><span class="qid">C2</span><label class="t" for="f2">平均決算報酬 <span class="unit">（円／年）</span></label><input type="number" id="f2" min="0" step="10000" value="150000"></div>
+        <div class="fld"><span class="qid">参考</span><span class="t">関与先1件当たりの年間報酬 <span class="unit">（C1×12＋C2）</span></span><input type="text" id="feeAnnual" readonly tabindex="-1" aria-label="関与先1件当たりの年間報酬（自動計算）"></div>
+      </div>
+
+      <!-- D システム -->
+      <div class="subhead"><h3>D　今お使いのシステム</h3><span class="cnt">7項目</span></div>
+      <div class="fgrid">
+        <div class="fld"><span class="qid">D1</span><label class="t" for="s1">事務所で使っている会計システム</label>
+          <select id="s1"><option>弥生会計</option><option>freee会計</option><option>マネーフォワード クラウド会計</option><option selected>JDL</option><option>ミロク（MJS）</option><option>PCA会計</option><option>勘定奉行</option><option>その他</option></select></div>
+        <div class="fld"><span class="qid">D2</span><label class="t" for="s2">税務申告ソフト</label>
+          <select id="s2"><option selected>JDL</option><option>ミロク（MJS）</option><option>達人シリーズ</option><option>魔法陣</option><option>弥生（申告）</option><option>その他</option></select></div>
+        <div class="fld"><span class="qid">D3</span><label class="t" for="s6">会計データから申告書への連携</label>
+          <select id="s6"><option>自動で連携している</option><option selected>手作業で転記・取り込みをしている</option><option>わからない</option></select></div>
+        <div class="fld full"><span class="qid">D4</span><span class="t" id="s3lbl">関与先が使っている会計ソフト <span class="unit">（あてはまるものをすべて）</span></span>
+          <div class="cbx" id="s3" role="group" aria-labelledby="s3lbl"></div></div>
+        <div class="fld"><span class="qid">D5</span><label class="t" for="s4">クラウド型システムの利用</label>
+          <select id="s4"><option>事務所・関与先ともに多い</option><option selected>一部で使っている</option><option>ほとんど使っていない</option></select></div>
+        <div class="fld"><span class="qid">D6</span><label class="t" for="s5">所内の業務管理 <span class="unit">（スケジュール・進捗・期日）</span></label>
+          <select id="s5"><option>専用のシステムで管理</option><option selected>Excel・紙で管理</option><option>特に管理していない</option></select></div>
+        <div class="fld"><span class="qid">D7（任意）</span><label class="t" for="s9">その他のシステム・補足 <span class="unit">（給与・販売管理など）</span></label><input type="text" id="s9" value="" placeholder="例：給与は別ソフト"></div>
+      </div>
+
+      <!-- E 事務所運営 -->
+      <div class="subhead"><h3>E　事務所運営の状況（5段階）</h3><span class="cnt">8項目</span><span class="hint">1 ＝ あてはまらない ／ 5 ＝ よくあてはまる</span></div>
+      <div class="qlist" id="qualList"></div>
+
+      <!-- F やりたいこと -->
+      <div class="subhead"><h3>F　これからやりたいこと</h3><span class="cnt">あてはまるものをすべて</span><span class="hint">特に重視するものは「★重視」を押してください（3つまで）</span></div>
+      <div class="wgrid" id="wishList"></div>
+      <div class="fgrid" style="margin-top:16px">
+        <div class="fld full"><span class="qid">F（自由記入）</span><label class="t" for="wfree">その他、やりたいこと・お困りごと</label>
+          <textarea id="wfree" placeholder="例：相続の案件を増やしたい、所員の入れ替わりが多い など"></textarea></div>
+      </div>
+
+      <div class="actionbar">
+        <button type="button" class="btn btn-primary" id="btnDiag">診断する<span class="ar">→</span></button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnSave">入力したデータを保存</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnLoad">保存したデータを読み込む</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnReset">既定値に戻す</button>
+        <input type="file" id="fileIn" accept=".json,application/json" class="sr" tabindex="-1">
+        <span class="spacer"></span>
+        <span class="savemsg" id="saveMsg" role="status" aria-live="polite"></span>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- ==================== STEP2 診断結果 ==================== -->
+<section class="step" id="step2">
+  <div class="wrap">
+    <div class="step-head">
+      <span class="step-no"><span class="dot"></span>STEP 2 / 4　診断結果</span>
+      <h2>TKCおすすめ度と、事務所の現在地</h2>
+      <p class="desc">入力内容から、6つの視点の「伸びしろ」を0〜100で表し、重みをつけて合計したものがTKCおすすめ度です。入力を変えると結果もすぐに変わります。</p>
+    </div>
+    <div class="note predg">STEP1で「診断する」を押すと、ここに診断結果が表示されます。</div>
+    <div class="resultbody">
+      <div class="result" role="region" aria-live="polite" aria-label="TKCおすすめ度">
+        <div class="rk">TKC RECOMMENDATION SCORE</div>
+        <div class="rtop">
+          <div>
+            <div class="scorebig"><span class="v" id="rScore">–</span><span class="of">/ 100 点</span></div>
+            <div class="stars" id="rStars" aria-hidden="true"></div>
+          </div>
+          <div>
+            <span class="rlv" id="rLevel">–</span>
+            <div class="rhead" id="rHead"></div>
+            <div class="rsubt" id="rSub"></div>
+          </div>
+        </div>
+        <div class="scorebar"><i id="rBar"></i></div>
+        <div class="scale" aria-hidden="true"><span style="left:0">0</span><span style="left:45%">45</span><span style="left:60%">60</span><span style="left:75%">75</span><span style="left:100%">100</span></div>
+      </div>
+
+      <div class="refwrap">
+        <!-- 6つの視点 -->
+        <div class="ref" id="v-axes">
+          <span class="reftag">6つの視点</span>
+          <h3>どの領域に伸びしろがあるか</h3>
+          <div class="rsub">数値が大きいほど、TKCのシステムと仕組みで変化が出やすい領域です。点線は50点の位置です。</div>
+          <div class="split">
+            <div>
+              <div id="radarBox"></div>
+              <div class="radcap">各視点は、入力した数値・5段階の回答・「やりたいこと」から計算しています（計算の考え方は表の下を参照）。</div>
+            </div>
+            <div>
+              <table class="bd">
+                <thead><tr><th>視点</th><th>重み</th><th>伸びしろ</th></tr></thead>
+                <tbody id="axisBody"></tbody>
+              </table>
+              <div class="note" style="margin-top:14px">各視点の点数は「入力からみた伸びしろ」7割と「やりたいこと」3割で計算しています（「方向性の一致」は意欲とやりたいことの数から計算）。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TKCがお役に立てる領域 -->
+        <div class="ref" id="v-why">
+          <span class="reftag">おすすめの理由</span>
+          <h3>TKCが特にお役に立てそうな3つの領域</h3>
+          <div class="rsub">「方向性の一致」を除く5つの視点のうち、伸びしろが大きい順に3つを表示しています。「入力からわかること」は先生の入力そのものです。</div>
+          <div class="why3" id="whyBox"></div>
+          <div class="freebox" id="freeBox" hidden><div class="k">先生がやりたいこと・お困りごと（自由記入）</div><span id="freeTxt"></span></div>
+        </div>
+
+        <!-- 主な指標 -->
+        <div class="ref" id="v-kpi">
+          <span class="reftag">主な指標</span>
+          <h3>数値で見る事務所の現在地</h3>
+          <div class="rsub">参考値は比較のための目安です。規模の大小や優劣を示すものではありません。</div>
+          <div class="split">
+            <div>
+              <table class="bd">
+                <thead><tr><th>指標</th><th>先生の事務所</th><th>参考値</th></tr></thead>
+                <tbody id="kpiBody"></tbody>
+              </table>
+            </div>
+            <div>
+              <h4 style="font-size:.96rem;margin:4px 0 10px">報酬と作業時間の試算</h4>
+              <div class="trial" id="trialBox"></div>
+              <div class="note" style="margin-top:14px" id="trialNote"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== STEP3 マンダラ ==================== -->
+<section class="step alt" id="step3">
+  <div class="wrap">
+    <div class="step-head">
+      <span class="step-no"><span class="dot"></span>STEP 3 / 4　マンダラで全体を見る</span>
+      <h2>TKC会員事務所が取り組む8つのテーマ</h2>
+      <p class="desc">
+        TKC全国会では、事務所経営で取り組むテーマを8つの領域に整理しています。
+        診断結果から<b>おすすめのテーマ</b>と、<b>先生がやりたいことに関係するテーマ</b>を強調しています。各テーマを押すと9マス（具体的な取組）を確認できます。
+      </p>
+    </div>
+    <div class="recline" id="recLine"></div>
+    <div class="mandala" id="mandala"></div>
+  </div>
+</section>
+
+<!-- ==================== STEP4 次の一歩 ==================== -->
+<section class="step" id="step4">
+  <div class="wrap">
+    <div class="step-head">
+      <span class="step-no"><span class="dot"></span>STEP 4 / 4　次の一歩</span>
+      <h2>先生のご都合に合わせて、次の一歩を。</h2>
+      <p class="desc" id="nextDesc">診断結果をもとに、もっと詳しく知りたい方法をお選びください。</p>
+    </div>
+    <div class="nextgrid" id="nextGrid">
+      <div class="ncard" data-n="seminar">
+        <span class="nk">01</span>
+        <div class="nt">セミナーに参加する</div>
+        <div class="nd">TKC会員の先生が、記帳代行からの切り替えや報酬の見直し、関与先拡大の実例をお話しします。まずは雰囲気を知りたい先生に。</div>
+        <div class="nf">開催日程は担当者からご案内します。</div>
+      </div>
+      <div class="ncard" data-n="meeting">
+        <span class="nk">02</span>
+        <div class="nt">個別に相談する・事務所を見学する</div>
+        <div class="nd">今回の診断結果をもとに、先生の事務所に合った進め方を一緒に考えます。会員事務所の見学や、システムのデモもご用意できます。</div>
+        <div class="nf">ご都合のよい日時を担当者にお知らせください。</div>
+      </div>
+      <div class="ncard" data-n="info">
+        <span class="nk">03</span>
+        <div class="nt">まずは情報を受け取る</div>
+        <div class="nd">今すぐ動く予定がなくても、セミナーや事例のご案内をメールでお送りします。必要なときにご覧ください。</div>
+        <div class="nf">メールアドレスを担当者にお知らせください。</div>
+      </div>
+    </div>
+    <!-- TODO-CONTACT：連絡先（センター名・電話・メール・担当者名）は本番前に設定すること -->
+    <div class="note gold contact">お問い合わせ先：【要設定】株式会社ＴＫＣ（センター名・電話番号・メールアドレス・担当者名）</div>
+
+    <div class="memotg noprint">
+      <label style="display:inline-flex;align-items:center;gap:8px;font-size:.9rem;font-weight:700;color:var(--ink-2);cursor:pointer">
+        <input type="checkbox" id="memoTg" style="accent-color:var(--tkc-blue);width:16px;height:16px">面談担当者用の確認メモを表示する
+      </label>
+    </div>
+    <div class="memo" id="memo" hidden>
+      <h4>面談で確認したいこと（入力内容から自動作成）</h4>
+      <ol id="memoList"></ol>
+      <div class="mn">このメモは面談の準備用です。印刷するときは、表示したままにすると一緒に印刷されます。</div>
+    </div>
+    <div class="actionbar noprint" style="border-top:0;padding-top:0">
+      <button type="button" class="btn btn-outline btn-sm" id="btnPrint">診断結果を印刷する</button>
+      <a href="#step1" class="btn btn-outline btn-sm">入力を見直す</a>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== MODAL ==================== -->
+<div class="mask" id="mask" role="dialog" aria-modal="true" aria-labelledby="mTitle" hidden>
+  <div class="modal" id="modal">
+    <div class="mhead">
+      <div><span class="mk">MANDALA THEME</span><h3 id="mTitle">テーマ</h3></div>
+      <button type="button" class="mclose" id="mClose" aria-label="閉じる">×</button>
+    </div>
+    <div class="m9" id="m9"></div>
+    <div class="mwhy" id="mWhy"></div>
+    <div class="mbar2"><button type="button" class="btn btn-outline" id="mClose2">閉じる</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</main>
+<footer class="site">
+  <div class="wrap ft">
+    <span class="fl">税理士の先生のための事務所診断｜TKCでできること</span>
+    <span class="fr">未入会の先生向け 事務所診断 v1（2026-12-16）</span>
+  </div>
+</footer>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+
+/* ============================================================
+   マンダラデータ（元ツールv27：第8回PJ資料「マンダラチャート（改訂案）」より。文言は変更していない）
+   ============================================================ */
+const MANDALA={
+  center:"不死身の\n高付加価値経営",
+  themes:[
+    {theme:"理念・方針の策定（所長の決意）", elements:["経営理念・ビジョンの明文化","事務所の永続的な発展（ゴーイングコンサーン）","４大業務の同一企業への同時提供","事務所方針書（経営方針）・事務所経営計画","記帳代行からの脱却","ＴＫＣ理念（自利利他）","巡回監査の徹底断行（三現主義）","親身の相談相手（顔の見える関係）"]},
+    {theme:"人材の確保と育成・定着", elements:["職員採用","未経験者育成（新入職員研修・初級職員研修）","監査担当者育成（巡回監査士・巡回監査士補）","労務管理","職場風土の改善（心理的安全性）","処遇と評価制度（高い給与水準と福利厚生・退職金制度）","所長依存脱却と管理職・後継者育成","所内会議と委員会制度"]},
+    {theme:"社会の納得（関与先拡大）", elements:["関与先満足度向上（関与先からの紹介）","金融機関との連携強化（MIS・決算報告会）","地域ネットワークの構築（他士業・中小企業支援機関）","情報発信力（HP・SNS・セミナー・事務所通信）","書面添付の価値を外部に発信する","４大業務の同時提供を前提とした顧問契約の締結","地域における事務所のブランド化（認定支援機関業務）","専門的分野の市場開拓（各研究会のノウハウ）"]},
+    {theme:"経営者に対する啓蒙（TKCシステムの徹底活用）", elements:["経営者セミナー・経営者塾の定期開催","事務所方針書（関与先説明用）","月次決算の価値を伝える（会計で会社を強くする）","FXクラウドを前提とした初期指導体制の構築","FXクラウドの導入と活用","証憑のデジタル化・仕訳の自動化（FXエージェント活用）","MVP機能の活用（365日変動損益計算書・月次決算速報サービス等）","継続MAS・WebBASTの活用"]},
+    {theme:"関与先満足度の向上（1関与先あたりの付加価値向上）", elements:["月次巡回監査（月次決算体制の構築支援）","資金調達・資金繰り支援（MISの活用・決算報告会等）","経営助言（経営計画策定・四半期業績検討会等）","黒字決算・適正申告支援","保証業務（記帳適時性証明書・中小会計要領チェックリスト・書面添付）","リスクマネジメント（企業防衛、損保、三共済）","資産対策・資産活用・事業承継支援","BAST優良企業の拡大支援"]},
+    {theme:"事務所の法的防衛", elements:["ＴＫＣ会計人の行動基準書の遵守・管理文書の活用","全部監査の効果的かつ効率的実施体制の構築","巡回監査断行による相当注意義務の履行","OMSクラウド活用による使用人監督義務の履行","業務の品質管理（目標管理「KPI」・進捗管理機能等）","顧問契約書の整備（個人情報保護・情報セキュリティ等）","損害賠償請求の防止（事実関係究明義務）","完全性宣言書・証明三表・書面添付"]},
+    {theme:"労働生産性の向上（職員一人当たりの付加価値向上）", elements:["業務の標準化・属人化排除","OMSエージェントの活用","OMSクラウド活用による生産性管理（スケジューラ・業務日報・時間管理）","働き方改革（残業時間削減・有給休暇取得促進）","巡回監査機能の活用","事前確認体制（組織的な監査体制）","間接業務の削減","税務と会計の一気通貫（デジタルシームレス）"]},
+    {theme:"適正な値決めと価格転嫁", elements:["価値に見合う価格への意識改革（デフレマインドからの脱却）","報酬規程の整備・改訂","顧問報酬・レンタル料の適正な価格設定","提供サービス価値の見える化（関与先の理解・納得）","関与先別採算の把握と対策検討","適正顧問料の把握（OMSクラウドの活用）","事務所の収益構造の把握","顧問報酬・レンタル料改訂の仕組み化"]}
+  ]
+};
+const short=i=>MANDALA.themes[i].theme.replace(/（.*）/,"");
+
+/* ============================================================
+   仮決めの値（KARI）。根拠のない値は「仮決め」と明記。本番前に確認すること
+   ============================================================ */
+const KARI={
+  /* 視点の重み（合計1.0）：仮決め */
+  W:{eff:.20,rev:.15,val:.20,sys:.15,org:.10,dir:.20},
+  /* 各視点＝入力からみた伸びしろ×0.7＋やりたいこと×0.3（仮決め） */
+  NEED:.7,WISH:.3,
+  WISH_ON:60,WISH_STAR:100,          /* やりたいこと：選択＝60点、★重視＝100点（仮決め） */
+  WISH_FULL:6,                       /* 方向性の一致：やりたいこと（選択数＋★数）が6で満点（仮決め） */
+  STAR_MAX:3,
+  /* 判定の区切り（仮決め） */
+  LV:[{min:75,lv:"強くおすすめ",star:5,head:"TKCのシステムと仕組みで、大きな変化が見込める事務所です。",sub:"伸びしろの大きい領域が複数あり、先生のやりたいこととも重なっています。"},
+      {min:60,lv:"おすすめ",star:4,head:"TKCがお役に立てる領域がはっきりしています。",sub:"下の「3つの領域」から、関心のあるところを確かめてください。"},
+      {min:45,lv:"一部でお役に立てます",star:3,head:"特定の領域で、TKCがお役に立てそうです。",sub:"すでに実践できていることも多い事務所です。伸びしろの大きい領域に絞ってご確認ください。"},
+      {min:0, lv:"まずは情報収集から",star:2,head:"今の進め方で、多くのことを実践できている事務所です。",sub:"今すぐの変化は大きくありませんが、将来のための情報としてご活用ください。"}],
+  /* 参考値
+     ・自計化率86%／書面添付80%／継続MAS89%／関与先1件当たり売上高127万円／一人当たり売上高1,260万円／一人当たり担当件数13.9件
+       ＝元ツールv27のモデル事務所値（構造案20261118「04」C5〜C11）。未入会の先生に見せてよいか要確認
+     ・関与先1件当たり年間報酬 60〜80万円＝「TKC会員事務所」の目安。記帳代行中心は20〜40万円
+       （TKC魅力紹介資料_未入会先生向け_（新規開業）.pptx p.10。戸田先生入会提案書v2 p.11に転記あり）
+     ・毎月訪問の参考値100%は仮決め（TKC方式は全関与先で月次巡回監査を行う考え方のため） */
+  REF:{jikei:.86,tensp:.80,plan:.89,perCase:127,perStaff:1260,perAud:13.9,feeLo:600000,feeHi:800000,feeMid:700000,kLo:200000,kHi:400000,visit:1}
+};
+
+/* ============================================================
+   設問データ
+   ============================================================ */
+const CLIENT_SOFT=["弥生会計","freee会計","マネーフォワード","勘定奉行","PCA会計","JDL・ミロクなど（事務所と同じ）","その他のソフト","手書き・Excel"];
+const CLIENT_SOFT_DEF=["弥生会計","freee会計","手書き・Excel"];
+const QUAL=[
+  {id:"q1",t:"事務所の理念・方針を職員と共有できている",def:3},
+  {id:"q2",t:"職員を計画的に育成できている",def:3},
+  {id:"q3",t:"所長が不在でも、職員が判断して業務を進められる",def:3},
+  {id:"q4",t:"関与先に毎月の業績を説明し、経営の助言ができている",def:3},
+  {id:"q5",t:"提供している価値を説明し、顧問報酬の見直しができている",def:2},
+  {id:"q6",t:"申告書のチェック体制や業務の記録など、品質管理ができている",def:3},
+  {id:"q7",t:"繁忙期の残業や業務の負担をコントロールできている",def:2},
+  {id:"q8",t:"クラウド化・AI活用など、新しいやり方を取り入れることに前向きである",def:4}
+];
+const SCALE_LBL={1:"あてはまらない",2:"あまりあてはまらない",3:"どちらともいえない",4:"ややあてはまる",5:"よくあてはまる"};
+/* やりたいこと：ax＝関係する視点、th＝関係するマンダラのテーマ番号（0〜7） */
+const WISH=[
+  {id:"w1", t:"記帳代行の負担を減らしたい",                 ax:"eff",th:[3,0]},
+  {id:"w2", t:"繁忙期の残業を減らし、生産性を上げたい",       ax:"eff",th:[6]},
+  {id:"w3", t:"顧問報酬を見直したい・適正化したい",           ax:"rev",th:[7]},
+  {id:"w4", t:"関与先ごとの採算を把握したい",                 ax:"rev",th:[7]},
+  {id:"w5", t:"月次決算を早くし、業績をタイムリーに伝えたい", ax:"val",th:[4,3]},
+  {id:"w6", t:"経営計画・予算づくりの支援を始めたい",         ax:"val",th:[4]},
+  {id:"w7", t:"書面添付に取り組みたい・増やしたい",           ax:"val",th:[5,4]},
+  {id:"w8", t:"会計と申告をつなげ、二重入力をなくしたい",     ax:"sys",th:[6]},
+  {id:"w9", t:"クラウド・AIを業務に取り入れたい",             ax:"sys",th:[3,6]},
+  {id:"w10",t:"職員の採用・育成を強化したい",                 ax:"org",th:[1]},
+  {id:"w11",t:"事業承継・後継者の準備をしたい",               ax:"org",th:[1,0]},
+  {id:"w12",t:"関与先を増やしたい（紹介・金融機関との連携）", ax:"dir",th:[2]},
+  {id:"w13",t:"税務調査や損害賠償などのリスクに備えたい",     ax:"dir",th:[5]},
+  {id:"w14",t:"税務の判断を相談できる相手・学ぶ場がほしい",   ax:"dir",th:[0]}
+];
+const WISH_DEF={w1:1,w3:1,w8:1};
+const NUM_IDS=["b1","b2","b3","b4","c1","c2","c3","c4","c5","c6","c7","f1","f2"];
+const SEL_IDS=["b5","s1","s2","s4","s5","s6"];
+const TXT_IDS=["s9","wfree"];
+const DEF={b1:10,b2:5,b3:4,b4:3500,c1:70,c2:45,c3:20,c4:20,c5:5,c6:3,c7:"",f1:25000,f2:150000,
+  b5:"未定",s1:"JDL",s2:"JDL",s4:"一部で使っている",s5:"Excel・紙で管理",s6:"手作業で転記・取り込みをしている",s9:"",wfree:""};
+
+/* 視点 */
+const AX=[
+  {k:"eff",n:"業務の効率化",      l:["業務の","効率化"],   th:3,
+   can:["FXクラウドの導入と活用","証憑のデジタル化・仕訳の自動化（FXエージェント活用）","FXクラウドを前提とした初期指導体制の構築"]},
+  {k:"rev",n:"報酬・収益性",      l:["報酬・","収益性"],   th:7,
+   can:["報酬規程の整備・改訂","提供サービス価値の見える化（関与先の理解・納得）","関与先別採算の把握と対策検討"]},
+  {k:"val",n:"付加価値業務",      l:["付加価値","業務"],   th:4,
+   can:["月次巡回監査（月次決算体制の構築支援）","経営助言（経営計画策定・四半期業績検討会等）","保証業務（記帳適時性証明書・中小会計要領チェックリスト・書面添付）"]},
+  {k:"sys",n:"システムのつながり",l:["システムの","つながり"],th:6,
+   can:["税務と会計の一気通貫（デジタルシームレス）","OMSクラウド活用による生産性管理（スケジューラ・業務日報・時間管理）","OMSエージェントの活用"]},
+  {k:"org",n:"組織・人材・承継",  l:["組織・人材・","承継"],th:1,
+   can:["未経験者育成（新入職員研修・初級職員研修）","監査担当者育成（巡回監査士・巡回監査士補）","所長依存脱却と管理職・後継者育成"]},
+  {k:"dir",n:"方向性の一致",      l:["方向性の","一致"],   th:0,
+   can:["ＴＫＣ理念（自利利他）","金融機関との連携強化（MIS・決算報告会）","ＴＫＣ会計人の行動基準書の遵守・管理文書の活用"]}
+];
+
+/* ============================================================
+   UI生成
+   ============================================================ */
+(function(){
+  const box=$("s3");
+  CLIENT_SOFT.forEach((s,i)=>{
+    const l=document.createElement("label");
+    l.innerHTML='<input type="checkbox" name="s3" value="'+s+'"'+(CLIENT_SOFT_DEF.indexOf(s)>=0?" checked":"")+'><span></span>';
+    l.querySelector("span").textContent=s;box.appendChild(l);
+  });
+  const ql=$("qualList");
+  QUAL.forEach((q,n)=>{
+    const c=document.createElement("div");c.className="qcard";
+    let seg="";
+    for(let v=1;v<=5;v++)seg+='<span class="op"><input type="radio" name="'+q.id+'" id="'+q.id+'_'+v+'" value="'+v+'"'+(v===q.def?" checked":"")+'><label for="'+q.id+'_'+v+'">'+v+'</label></span>';
+    c.innerHTML='<span class="qid">E'+(n+1)+'</span><div class="qt">'+q.t+'</div><div class="seg" role="radiogroup" aria-label="E'+(n+1)+' '+q.t+'">'+seg+'</div>'
+      +'<div class="segfoot"><span>1</span><span class="cur" id="cur_'+q.id+'">'+q.def+'：'+SCALE_LBL[q.def]+'</span><span>5</span></div>';
+    ql.appendChild(c);
+  });
+  ql.addEventListener("change",e=>{if(e.target.name){const v=+e.target.value;$("cur_"+e.target.name).textContent=v+"："+SCALE_LBL[v];}});
+})();
+
+/* やりたいこと：0＝なし、1＝選択、2＝★重視 */
+const wish={};
+function renderWish(){
+  const box=$("wishList");box.innerHTML="";
+  const stars=WISH.filter(w=>wish[w.id]===2).length;
+  WISH.forEach(w=>{
+    const st=wish[w.id]||0,d=document.createElement("div");
+    d.className="wc"+(st?" on":"");
+    d.innerHTML='<button type="button" class="wm" aria-pressed="'+(st>0)+'"></button>'
+      +'<button type="button" class="ws" aria-pressed="'+(st===2)+'" aria-label="特に重視する"'+(!st||(st!==2&&stars>=KARI.STAR_MAX)?" disabled":"")+'><span class="s">★</span>重視</button>';
+    d.querySelector(".wm").textContent=w.t;
+    d.querySelector(".wm").addEventListener("click",()=>{wish[w.id]=st?0:1;renderWish();update();});
+    d.querySelector(".ws").addEventListener("click",()=>{wish[w.id]=st===2?1:2;renderWish();update();});
+    box.appendChild(d);
+  });
+}
+
+/* スライダー（数値入力と同期） */
+const SL={b1:[0,50,1],b2:[0,50,.5],b3:[0,30,.5],b4:[0,30000,50],c1:[0,300,1],c2:[0,300,1],c3:[0,300,1],c4:[0,300,1],c5:[0,300,1],c6:[0,300,1],f1:[0,150000,1000],f2:[0,1000000,10000]};
+function slPaint(s){s.style.setProperty("--p",((s.value-s.min)/(s.max-s.min)*100)+"%");}
+Object.keys(SL).forEach(id=>{
+  const inp=$(id),s=document.createElement("input");
+  s.type="range";s.className="sl";s.min=SL[id][0];s.max=SL[id][1];s.step=SL[id][2];s.id="sl_"+id;
+  s.setAttribute("aria-label",(inp.labels&&inp.labels[0]?inp.labels[0].textContent:id)+"（スライダー）");
+  inp.parentNode.appendChild(s);
+  s.addEventListener("input",()=>{inp.value=s.value;slPaint(s);inp.dispatchEvent(new Event("input",{bubbles:true}));});
+});
+function syncSliders(){Object.keys(SL).forEach(id=>{const s=$("sl_"+id),v=parseFloat($(id).value)||0;if(v>+s.max)s.max=Math.ceil(v/SL[id][1])*SL[id][1];s.value=v;slPaint(s);});}
+/* 入力確認のメッセージ欄 */
+["b3","c1","c2","c3","c4","c5","c6","f1"].forEach(id=>{const c=document.createElement("div");c.className="chk";c.id="chk_"+id;$(id).parentNode.appendChild(c);});
+
+/* ============================================================
+   入力の取得と計算
+   ============================================================ */
+function num(id){const v=parseFloat($(id).value);return isFinite(v)?Math.max(0,v):0;}
+function collect(){
+  const a={};
+  NUM_IDS.forEach(k=>a[k]=num(k));
+  a.c7raw=$("c7").value;
+  SEL_IDS.forEach(k=>a[k]=$(k).value);
+  TXT_IDS.forEach(k=>a[k]=$(k).value);
+  a.s3=Array.from(document.querySelectorAll('input[name="s3"]:checked')).map(x=>x.value);
+  QUAL.forEach(q=>{const c=document.querySelector('input[name="'+q.id+'"]:checked');a[q.id]=c?+c.value:q.def;});
+  a.wish=Object.assign({},wish);
+  return a;
+}
+const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+const gap=(own,ref)=>own===null?null:clamp(1-own/ref,0,1)*100;      /* 参考値に届かない分＝伸びしろ */
+const low=v=>(5-v)/4*100, high=v=>(v-1)/4*100;
+const avg=xs=>{const v=xs.filter(x=>x!==null&&isFinite(x));return v.length?v.reduce((s,x)=>s+x,0)/v.length:0;};
+function derive(a){
+  const n=a.c1,r=(x,d)=>d>0?x/d:null;
+  const fee=a.f1*12+a.f2;
+  return {n:n,kicho:r(a.c2,n),jikei:r(a.c3,n),visit:r(a.c4,n),tensp:r(a.c5,n),plan:r(a.c6,n),
+    fee:fee,feeTotal:n*fee/10000,perCase:r(a.b4,n),perStaff:r(a.b4,a.b2),perAud:r(n,a.b3)};
+}
+/* 後継者の状況×開業年数（元ツールv27の見解2・試運転用初期値を流用） */
+function succ(a){
+  const y=a.b1,s=a.b5;
+  if(s==="承継済み")return 0;if(s==="育成中")return 25;if(s==="候補あり")return 50;
+  if(s==="なし"&&y>=20)return 100;
+  return y>=15?50:0;
+}
+function sysNeed(a){
+  const link={"自動で連携している":10,"手作業で転記・取り込みをしている":100,"わからない":60}[a.s6];
+  const kinds=a.s3.filter(x=>x!=="JDL・ミロクなど（事務所と同じ）").length;
+  const variety=kinds>=3?100:kinds===2?60:kinds===1?30:0;
+  const paper=a.s3.indexOf("手書き・Excel")>=0?100:0;
+  const cloud={"事務所・関与先ともに多い":20,"一部で使っている":60,"ほとんど使っていない":100}[a.s4];
+  const mng={"専用のシステムで管理":20,"Excel・紙で管理":70,"特に管理していない":100}[a.s5];
+  return {v:avg([link,variety,paper,cloud,mng]),kinds:kinds};
+}
+function wishAxis(a,k){
+  let m=0;WISH.forEach(w=>{if(w.ax!==k)return;const s=a.wish[w.id]||0;if(s===2)m=Math.max(m,KARI.WISH_STAR);else if(s===1)m=Math.max(m,KARI.WISH_ON);});return m;
+}
+function score(a){
+  const d=derive(a),R=KARI.REF;
+  const overAud=d.perAud===null?null:clamp((d.perAud-R.perAud)/R.perAud,0,1)*100;
+  const need={
+    eff:avg([d.kicho===null?null:clamp(d.kicho,0,1)*100,overAud,low(a.q7)]),
+    rev:avg([gap(d.n>0?d.fee:null,R.feeMid),gap(d.perStaff,R.perStaff),low(a.q5)]),
+    val:avg([gap(d.visit,R.visit),gap(d.tensp,R.tensp),gap(d.plan,R.plan),low(a.q4)]),
+    sys:sysNeed(a).v,
+    org:avg([low(a.q1),low(a.q2),low(a.q3),low(a.q6),succ(a)])
+  };
+  const wc=WISH.filter(w=>a.wish[w.id]).length,ws=WISH.filter(w=>a.wish[w.id]===2).length;
+  const ax={};
+  Object.keys(need).forEach(k=>{ax[k]=need[k]*KARI.NEED+wishAxis(a,k)*KARI.WISH;});
+  ax.dir=avg([high(a.q8),Math.min(1,(wc+ws)/KARI.WISH_FULL)*100]);
+  let total=0;Object.keys(KARI.W).forEach(k=>total+=ax[k]*KARI.W[k]);
+  const lv=KARI.LV.find(x=>total>=x.min);
+  return {d:d,need:need,ax:ax,total:total,lv:lv,wc:wc,ws:ws};
+}
+
+/* ============================================================
+   表示
+   ============================================================ */
+const P=x=>x===null?"算定対象外":(x*100).toFixed(1)+"%";
+const M=x=>x===null?"算定対象外":Math.round(x).toLocaleString()+"万円";
+const Y=x=>Math.round(x).toLocaleString()+"円";
+const MY=x=>(Math.round(x/1000)/10).toLocaleString()+"万円";
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+/* レーダー（6軸・純SVG）。元ツールv27の描き方を踏襲 */
+const RADAR={vx:20,vy:0,vw:660,vh:470,cx:350,cy:222,R:140,start:-90};
+const RN=AX.length;
+const ang=i=>(RADAR.start+i*360/RN)*Math.PI/180;
+function pt(i,v){const r=RADAR.R*clamp(v,0,100)/100;return {x:RADAR.cx+r*Math.cos(ang(i)),y:RADAR.cy+r*Math.sin(ang(i))};}
+const poly=vals=>vals.map((v,i)=>{const p=pt(i,v);return p.x.toFixed(1)+","+p.y.toFixed(1);}).join(" ");
+function lblStyle(i){
+  const a=ang(i),r=RADAR.R+16,x=RADAR.cx+r*Math.cos(a),y=RADAR.cy+r*Math.sin(a);
+  const px=(x-RADAR.vx)/RADAR.vw*100,py=(y-RADAR.vy)/RADAR.vh*100,c=Math.cos(a),s=Math.sin(a);
+  if(c>0.25)return "left:"+px.toFixed(2)+"%;top:"+py.toFixed(2)+"%;transform:translateY(-50%);text-align:left";
+  if(c<-0.25)return "right:"+(100-px).toFixed(2)+"%;top:"+py.toFixed(2)+"%;transform:translateY(-50%);text-align:right";
+  if(s<0)return "left:"+px.toFixed(2)+"%;bottom:"+(100-py).toFixed(2)+"%;transform:translateX(-50%);text-align:center";
+  return "left:"+px.toFixed(2)+"%;top:"+py.toFixed(2)+"%;transform:translateX(-50%);text-align:center";
+}
+function drawRadar(vals){
+  let s="";
+  [25,75,100].forEach(lv=>{s+='<polygon class="rad-grid" points="'+poly(AX.map(()=>lv))+'"/>';});
+  s+='<polygon class="rad-grid50" points="'+poly(AX.map(()=>50))+'"/>';
+  for(let i=0;i<RN;i++){const p=pt(i,100);s+='<line class="rad-axis" x1="'+RADAR.cx+'" y1="'+RADAR.cy+'" x2="'+p.x.toFixed(1)+'" y2="'+p.y.toFixed(1)+'"/>';}
+  if(vals){s+='<polygon class="rad-own" points="'+poly(vals)+'"/>';vals.forEach((v,i)=>{const p=pt(i,v);s+='<circle class="rad-dot" cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="4.2"/>';});}
+  let h="";
+  AX.forEach((x,i)=>{h+='<div class="radlbl" style="'+lblStyle(i)+'"><span class="rn">'+x.l.join("<br>")+'</span><span class="rp">'+(vals?Math.round(vals[i])+"点":"–")+'</span></div>';});
+  const aria="6つの視点の伸びしろのレーダーチャート。"+(vals?AX.map((x,i)=>x.n+Math.round(vals[i])+"点").join("、"):"診断前");
+  $("radarBox").innerHTML='<div class="radarfig"><svg class="radar" viewBox="'+RADAR.vx+" "+RADAR.vy+" "+RADAR.vw+" "+RADAR.vh+'" role="img" aria-label="'+aria+'">'+s+'</svg><div aria-hidden="true">'+h+'</div></div>';
+}
+
+/* 入力からわかること（入力値そのものを文章にする。推測は入れない） */
+function facts(k,a,r){
+  const d=r.d,sn=sysNeed(a);
+  if(k==="eff")return d.n>0?"関与先"+d.n+"件のうち、記帳代行が"+a.c2+"件（"+P(d.kicho)+"）。担当者1人当たり"+(d.perAud===null?"算定対象外":d.perAud.toFixed(1)+"件")+"。残業・負担のコントロールは5段階で"+a.q7+"。":"月次関与先数が0のため、割合は算定していません。";
+  if(k==="rev")return "関与先1件当たりの年間報酬は約"+MY(d.fee)+"（月次"+Y(a.f1)+"×12＋決算"+Y(a.f2)+"）。一人当たり売上高は"+M(d.perStaff)+"。報酬の見直しは5段階で"+a.q5+"。";
+  if(k==="val")return "毎月訪問・面談している関与先は"+P(d.visit)+"、書面添付は"+P(d.tensp)+"、経営計画・予算の支援は"+P(d.plan)+"。";
+  if(k==="sys")return "事務所の会計は「"+a.s1+"」、申告は「"+a.s2+"」で、連携は「"+a.s6+"」。関与先の会計ソフトは"+sn.kinds+"種類（"+(a.s3.length?a.s3.join("・"):"選択なし")+"）。所内の業務管理は「"+a.s5+"」。";
+  if(k==="org")return "開業"+a.b1+"年、後継者は「"+a.b5+"」。理念の共有"+a.q1+"、計画的な育成"+a.q2+"、所長不在時の判断"+a.q3+"、品質管理"+a.q6+"（いずれも5段階）。";
+  return "新しいやり方への前向きさは5段階で"+a.q8+"。「やりたいこと」を"+r.wc+"項目選択（うち★重視"+r.ws+"）。";
+}
+
+let diagOn=false;
+function render(){
+  const a=collect(),r=score(a),d=r.d,R=KARI.REF;
+  $("feeAnnual").value=Y(d.fee)+"（約"+MY(d.fee)+"）";
+  checks(a,d);
+  /* 総合 */
+  const t=Math.round(r.total);
+  $("rScore").textContent=t;
+  $("rLevel").textContent=r.lv.lv;
+  $("rHead").textContent=r.lv.head;
+  $("rSub").textContent=r.lv.sub;
+  $("rStars").innerHTML="★".repeat(r.lv.star)+'<span class="off">'+"★".repeat(5-r.lv.star)+'</span>';
+  $("rBar").style.width=clamp(r.total,0,100)+"%";
+  /* 6つの視点 */
+  const vals=AX.map(x=>r.ax[x.k]);
+  drawRadar(vals);
+  /* 「方向性の一致」は先生の意欲・関心の度合いのため、領域の順位からは外す（総合点には含める） */
+  const order=AX.map((x,i)=>i).filter(i=>AX[i].k!=="dir").sort((p,q)=>(vals[q]-vals[p])||(p-q));
+  const top3=order.slice(0,3);
+  $("axisBody").innerHTML=AX.map((x,i)=>'<tr'+(top3.indexOf(i)>=0?' class="top"':'')+'><td>'+x.n+(x.k==="dir"?'<div class="w">意欲・関心の度合い（領域の順位には使わない）</div>':'')+'</td><td class="ref2">'+Math.round(KARI.W[x.k]*100)+'%</td><td class="num"><span class="mbar"><span class="b"><i style="width:'+clamp(vals[i],0,100)+'%"></i></span>'+Math.round(vals[i])+'点</span></td></tr>').join("");
+  /* 3つの領域 */
+  $("whyBox").innerHTML=top3.map((i,n)=>{const x=AX[i];
+    const ws=WISH.filter(w=>w.ax===x.k&&a.wish[w.id]).map(w=>w.t+(a.wish[w.id]===2?"（★重視）":""));
+    return '<div class="wcard"><div class="wn">領域 '+(n+1)+'</div><div class="wt">'+x.n+'</div>'
+      +'<div class="wk">入力からわかること</div><div class="wf">'+esc(facts(x.k,a,r))+'</div>'
+      +(ws.length?'<div class="wk">先生のやりたいこと</div><div class="wf">'+ws.map(esc).join("<br>")+'</div>':'')
+      +'<div class="wk">TKCでできること（マンダラ「'+short(x.th)+'」ほか）</div><ul>'+x.can.map(c=>'<li>'+esc(c)+'</li>').join("")+'</ul>'
+      +'<div class="wsc">伸びしろ '+Math.round(vals[i])+'点</div></div>';}).join("");
+  const fr=a.wfree.trim();$("freeBox").hidden=!fr;$("freeTxt").textContent=fr;
+  /* 主な指標 */
+  const row=(k,own,ref,w)=>'<tr><td>'+k+(w?'<div class="w">'+w+'</div>':'')+'</td><td class="num">'+own+'</td><td class="ref2">'+ref+'</td></tr>';
+  $("kpiBody").innerHTML=
+     row("記帳代行の割合",P(d.kicho),"―","記帳代行件数÷月次関与先数")
+    +row("自計化の割合",P(d.jikei),(R.jikei*100).toFixed(0)+"%","関与先が自社で入力している割合")
+    +row("毎月訪問・面談の割合",P(d.visit),"―")
+    +row("書面添付の割合",P(d.tensp),(R.tensp*100).toFixed(0)+"%")
+    +row("経営計画・予算支援の割合",P(d.plan),(R.plan*100).toFixed(0)+"%","参考値は継続MASの実践割合")
+    +row("関与先1件当たり年間報酬",MY(d.fee),"60〜80万円","月次×12＋決算。記帳代行中心の目安は20〜40万円")
+    +row("関与先1件当たり売上高",M(d.perCase),R.perCase+"万円","総売上高÷月次関与先数")
+    +row("一人当たり売上高",M(d.perStaff),R.perStaff.toLocaleString()+"万円","総売上高÷従事員数")
+    +row("担当者1人当たりの関与先数",d.perAud===null?"算定対象外":d.perAud.toFixed(1)+"件",R.perAud+"件");
+  /* 試算 */
+  let tb='<div><div class="k">顧問報酬の年間合計（試算）</div><div class="v">'+Math.round(d.feeTotal).toLocaleString()+'<small>万円</small></div><div class="s">関与先数×1件当たり年間報酬</div></div>';
+  tb+='<div><div class="k">総売上高に占める割合</div><div class="v">'+(a.b4>0?Math.round(d.feeTotal/a.b4*100)+'<small>%</small>':'―')+'</div><div class="s">残りは相続・スポット業務など</div></div>';
+  const hasH=a.c7raw!==""&&a.c7>0;
+  tb+='<div><div class="k">記帳代行の作業時間（年間）</div><div class="v">'+(hasH?Math.round(a.c2*a.c7*12).toLocaleString()+'<small>時間</small>':'―')+'</div><div class="s">'+(hasH?"記帳代行"+a.c2+"件×月"+a.c7+"時間×12か月":"B7を入力すると表示します")+'</div></div>';
+  $("trialBox").innerHTML=tb;
+  let note="参考値は比較の目安です。関与先1件当たり年間報酬の「60〜80万円」は、TKCの資料に記載されているTKC会員事務所の目安です。";
+  if(hasH)note+="仮に記帳代行の半分（"+Math.round(a.c2/2)+"件）を自計化に移した場合、入力作業は年間約"+Math.round(a.c2/2*a.c7*12).toLocaleString()+"時間減る計算です（自計化後の確認・指導の時間は含みません）。";
+  if(a.b4>0&&d.feeTotal>a.b4*1.1)note+="顧問報酬の試算が総売上高を上回っています。C1・C2またはA4の数値をご確認ください。";
+  $("trialNote").textContent=note;
+  /* マンダラ */
+  const recTh=[];top3.slice(0,2).forEach(i=>{if(recTh.indexOf(AX[i].th)<0)recTh.push(AX[i].th);});
+  const wishTh=[];WISH.forEach(w=>{if(a.wish[w.id])w.th.forEach(t=>{if(wishTh.indexOf(t)<0)wishTh.push(t);});});
+  markMandala(diagOn?recTh:[],wishTh);
+  $("recLine").innerHTML=diagOn
+    ?'<span class="t">おすすめのテーマ</span><span class="n">'+recTh.map(short).join("、")+'</span><div class="legend"><span><i class="lsw"></i>おすすめのテーマ（伸びしろの大きい視点から）</span><span><i class="lsw w"></i>やりたいことに関係するテーマ</span><span>テーマを押すと9マスが開きます</span></div>'
+    :'<div class="note">STEP1で「診断する」を押すと、おすすめのテーマを強調します。今は「やりたいこと」に関係するテーマだけを示しています。</div>';
+  lastRec={rec:recTh,wish:wishTh,a:a};
+  /* 次の一歩 */
+  const hl=t>=60?"meeting":(t>=45?"seminar":"info");
+  document.querySelectorAll("#nextGrid .ncard").forEach(c=>{
+    const on=diagOn&&c.dataset.n===hl;c.classList.toggle("hl",on);
+    const b=c.querySelector(".badge");if(on&&!b){const s=document.createElement("span");s.className="badge";s.textContent="診断結果からのおすすめ";c.insertBefore(s,c.firstChild);}else if(!on&&b)b.remove();
+  });
+  $("nextDesc").textContent=diagOn?"TKCおすすめ度は"+t+"点（"+r.lv.lv+"）でした。もっと詳しく知りたい方法をお選びください。":"診断結果をもとに、もっと詳しく知りたい方法をお選びください。";
+  /* 面談メモ */
+  $("memoList").innerHTML=memo(a,r).map(x=>"<li>"+esc(x)+"</li>").join("");
+}
+
+/* 面談担当者用の確認メモ（質問のみ。事実の断定はしない） */
+function memo(a,r){
+  const d=r.d,m=[];
+  if(d.kicho!==null&&d.kicho>=0.5)m.push("記帳代行"+a.c2+"件のうち、経理担当者がいるなど、自社入力に移れそうな関与先はどこか。");
+  if(d.n>0&&d.fee<KARI.REF.feeLo)m.push("顧問報酬を最後に見直したのはいつか。見直しをためらう理由は何か。");
+  if(a.s6!=="自動で連携している")m.push("会計から申告への転記・取り込みに、決算期1件当たりどれくらい時間がかかっているか。");
+  if(sysNeed(a).kinds>=3)m.push("関与先ごとに異なる会計ソフトへの対応で、困っていることは何か。");
+  if(a.q7<=2)m.push("繁忙期の残業は月何時間くらいか。どの業務に時間がかかっているか。");
+  if(succ(a)>=50)m.push("事務所の将来（承継・後継者）について、どのように考えているか。");
+  WISH.filter(w=>a.wish[w.id]===2).forEach(w=>m.push("「"+w.t+"」について、いつまでに、どうなっていたいか。"));
+  if(a.wfree.trim())m.push("自由記入の内容（"+a.wfree.trim().slice(0,40)+(a.wfree.trim().length>40?"…":"")+"）について、詳しく伺う。");
+  m.push("TKCに入会するとした場合の不安（費用・システム移行・時間）は何か。");
+  return m;
+}
+
+/* 入力の確認（入力は止めない） */
+function checks(a,d){
+  const c={},tail="数値をご確認ください（このままでも計算できます）。";
+  if(a.c2+a.c3>a.c1)c.c3="記帳代行（B2）と自社入力（B3）の合計が、月次関与先数（B1）を上回っています。"+tail;
+  if(a.c4>a.c1)c.c4="月次関与先数（B1）を上回っています。"+tail;
+  if(a.c5>a.c1)c.c5="月次関与先数（B1）を上回っています。"+tail;
+  if(a.c6>a.c1)c.c6="月次関与先数（B1）を上回っています。"+tail;
+  if(a.b3>a.b2)c.b3="従事員数（A2）を上回っています。"+tail;
+  if(a.c1===0)c.c1="月次関与先数が0のため、割合の指標は「算定対象外」と表示します。";
+  if(a.f1>0&&a.f1<1000)c.f1="単位は「円」です（例：月2万5千円なら25000）。";
+  ["b3","c1","c2","c3","c4","c5","c6","f1"].forEach(id=>{$("chk_"+id).textContent=c[id]||"";});
+}
+
+/* ============================================================
+   マンダラ
+   ============================================================ */
+const CELL_ORDER=[0,1,2,3,"c",4,5,6,7];
+const cells=[];let lastRec={rec:[],wish:[]};
+(function(){
+  const el=$("mandala");
+  CELL_ORDER.forEach(o=>{
+    if(o==="c"){const d=document.createElement("div");d.className="cell core";d.innerHTML='<span class="ti">CORE VISION</span><span class="tt">'+MANDALA.center+'</span>';el.appendChild(d);return;}
+    const b=document.createElement("button");b.type="button";b.className="cell";
+    b.innerHTML='<span class="kl"></span><span class="ti">THEME '+(o+1)+'</span><span class="tt"></span><span class="more">9マスを見る →</span>';
+    b.querySelector(".tt").textContent=MANDALA.themes[o].theme;
+    b.setAttribute("aria-label",MANDALA.themes[o].theme+"の9マスを表示");
+    b.addEventListener("click",()=>openTheme(o));el.appendChild(b);cells[o]=b;
+  });
+})();
+function markMandala(rec,wsh){
+  cells.forEach((c,i)=>{
+    const r=rec.indexOf(i)>=0,w=wsh.indexOf(i)>=0;
+    c.classList.toggle("k-rec",r);c.classList.toggle("k-wish",w);
+    c.querySelector(".kl").innerHTML=(r?'<span class="r">おすすめ</span>':'')+(w?'<span class="w">やりたいこと</span>':'');
+  });
+}
+let lastFocus=null;
+function openTheme(i){
+  const th=MANDALA.themes[i];$("mTitle").textContent=th.theme;
+  const g=$("m9");g.innerHTML="";let k=0;
+  CELL_ORDER.forEach(o=>{const d=document.createElement("div");if(o==="c"){d.className="mc mid";d.textContent=th.theme;}else{d.className="mc";d.textContent=th.elements[k++];}g.appendChild(d);});
+  const a=lastRec.a||collect();
+  const ws=WISH.filter(w=>a.wish[w.id]&&w.th.indexOf(i)>=0).map(w=>"「"+w.t+"」");
+  const ax=AX.filter(x=>x.th===i).map(x=>x.n);
+  let t="";
+  if(lastRec.rec.indexOf(i)>=0&&diagOn)t+="<b>おすすめのテーマです。</b>診断の視点「"+esc(ax.join("・"))+"」の伸びしろが大きいため強調しています。";
+  if(ws.length)t+=(t?"<br>":"")+"<b>先生のやりたいこと：</b>"+esc(ws.join("、"));
+  if(!t)t="TKC会員事務所が取り組んでいるテーマの一つです。関心があれば、面談で詳しくご紹介します。";
+  $("mWhy").innerHTML=t;
+  lastFocus=document.activeElement;$("mask").hidden=false;$("mClose").focus();
+}
+function closeTheme(){$("mask").hidden=true;if(lastFocus)lastFocus.focus();}
+$("mClose").addEventListener("click",closeTheme);$("mClose2").addEventListener("click",closeTheme);
+$("mask").addEventListener("click",e=>{if(e.target.id==="mask")closeTheme();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("mask").hidden)closeTheme();});
+
+/* ============================================================
+   操作
+   ============================================================ */
+let deb=null;
+function update(){clearTimeout(deb);deb=setTimeout(render,80);}
+$("form").addEventListener("input",e=>{
+  if(e.target.classList&&!e.target.classList.contains("sl")&&SL[e.target.id]){const s=$("sl_"+e.target.id),v=parseFloat(e.target.value)||0;if(v>+s.max)s.max=Math.ceil(v/SL[e.target.id][1])*SL[e.target.id][1];s.value=v;slPaint(s);}
+  update();
+});
+$("form").addEventListener("change",update);
+$("form").addEventListener("submit",e=>e.preventDefault());
+/* 整数・0.5単位に丸める（マイナスは0） */
+NUM_IDS.forEach(id=>{$(id).addEventListener("change",()=>{
+  const el=$(id);if(el.value==="")return;let x=parseFloat(el.value);if(!isFinite(x))x=0;x=Math.max(0,x);
+  x=(["b2","b3","c7"].indexOf(id)>=0)?Math.round(x*2)/2:Math.round(x);
+  if(String(x)!==el.value){el.value=x;update();}
+});});
+function setDiag(v){diagOn=v;root.setAttribute("data-diag",v?"1":"0");render();}
+$("btnDiag").addEventListener("click",()=>{setDiag(true);$("step2").scrollIntoView({behavior:"smooth",block:"start"});});
+
+let toastT=null;
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),3200);}
+
+/* 保存・読み込み・既定値 */
+const SAVE_VER=1;
+function serialize(){
+  const a=collect(),ans={};
+  NUM_IDS.forEach(k=>ans[k]=k==="c7"?a.c7raw:a[k]);
+  SEL_IDS.concat(TXT_IDS).forEach(k=>ans[k]=a[k]);
+  ans.s3=a.s3;QUAL.forEach(q=>ans[q.id]=a[q.id]);ans.wish=a.wish;
+  return {tool:"事務所の現在地診断（未入会の先生向け）",version:SAVE_VER,toolVersion:"v1-20261216",savedAt:new Date().toISOString(),answers:ans};
+}
+function apply(ans){
+  NUM_IDS.concat(SEL_IDS,TXT_IDS).forEach(k=>{if(ans[k]!==undefined&&ans[k]!==null)$(k).value=ans[k];});
+  if(Array.isArray(ans.s3))document.querySelectorAll('input[name="s3"]').forEach(x=>x.checked=ans.s3.indexOf(x.value)>=0);
+  QUAL.forEach(q=>{const v=+ans[q.id];if(v>=1&&v<=5){$(q.id+"_"+v).checked=true;$("cur_"+q.id).textContent=v+"："+SCALE_LBL[v];}});
+  Object.keys(wish).forEach(k=>delete wish[k]);
+  if(ans.wish&&typeof ans.wish==="object")WISH.forEach(w=>{const s=+ans.wish[w.id];if(s===1||s===2)wish[w.id]=s;});
+  renderWish();syncSliders();
+}
+function save(){
+  const blob=new Blob([JSON.stringify(serialize(),null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  const d=new Date(),ymd=d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0");
+  a.href=url;a.download="事務所の現在地診断_入力内容_"+ymd+".json";document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1200);
+  $("saveMsg").textContent="入力内容をJSONファイルとして保存しました。";toast("入力したデータを保存しました");
+}
+$("btnSave").addEventListener("click",save);$("sideSave").addEventListener("click",save);
+const openFile=()=>$("fileIn").click();
+$("btnLoad").addEventListener("click",openFile);$("sideLoad").addEventListener("click",openFile);
+$("fileIn").addEventListener("change",e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  const fr=new FileReader();
+  fr.onload=()=>{
+    try{const o=JSON.parse(fr.result);if(!o||!o.answers)throw new Error("format");apply(o.answers);setDiag(true);$("saveMsg").textContent="JSONを読み込みました。";toast("入力内容を読み込み、診断結果を更新しました");}
+    catch(err){toast("読み込みに失敗しました。このツールで保存したJSONファイルかご確認ください。");}
+    e.target.value="";
+  };
+  fr.readAsText(f,"utf-8");
+});
+$("btnReset").addEventListener("click",()=>{
+  const ans=Object.assign({},DEF,{s3:CLIENT_SOFT_DEF,wish:WISH_DEF});QUAL.forEach(q=>ans[q.id]=q.def);
+  apply(ans);setDiag(false);$("saveMsg").textContent="既定値に戻しました。";
+});
+const doPrint=()=>{if(!diagOn){toast("先にSTEP1で「診断する」を押してください");return;}window.print();};
+$("btnPrint").addEventListener("click",doPrint);$("sidePrint").addEventListener("click",doPrint);
+$("memoTg").addEventListener("change",e=>{$("memo").hidden=!e.target.checked;});
+
+/* 左ナビ：完了✓・現在地●・今後○ */
+const secs=["step0","step1","step2","step3","step4"].map($);
+const links=Array.from(document.querySelectorAll(".side-nav a"));
+let tick=false;
+function onScroll(){
+  if(tick)return;tick=true;
+  requestAnimationFrame(()=>{
+    tick=false;let cur="step0";
+    secs.forEach(s=>{if(s.getBoundingClientRect().top<innerHeight*.4)cur=s.id;});
+    let passed=true;
+    links.forEach(a=>{
+      const on=a.getAttribute("href")==="#"+cur;if(on)passed=false;
+      a.classList.toggle("act",on);a.classList.toggle("done",passed&&!on);
+      a.querySelector(".no").textContent=on?"●":(passed?"✓":"○");
+      if(on)a.setAttribute("aria-current","step");else a.removeAttribute("aria-current");
+    });
+  });
+}
+addEventListener("scroll",onScroll,{passive:true});addEventListener("resize",onScroll);
+
+/* 初期表示 */
+Object.assign(wish,WISH_DEF);
+renderWish();syncSliders();render();onScroll();
+window.__diag={collect:collect,score:score,setDiag:setDiag};  /* 検証用 */
+})();
+</script>
+</body>
+</html>
